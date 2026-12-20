@@ -130,17 +130,20 @@ pub async fn fetch_contribution_stats(username: &str, _github_url: Option<&str>)
 
     let td_selector = Selector::parse("td.ContributionCalendar-day").unwrap();
     let mut contributions: Vec<(String, u32, String)> = Vec::new();
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     for td in document.select(&td_selector) {
         let date = td.value().attr("data-date").unwrap_or("").to_string();
+        // GitHub 会输出当前周剩余的未来日期格子,跳过
+        if date.is_empty() || date.as_str() > today.as_str() {
+            continue;
+        }
         let id = td.value().attr("id").unwrap_or("");
         let tooltip_text = tooltip_map.get(id);
         let count = tooltip_text
             .and_then(|text| parse_contribution_count(text))
             .unwrap_or(0);
         let label = tooltip_text.cloned().unwrap_or_default();
-        if !date.is_empty() {
-            contributions.push((date, count, label));
-        }
+        contributions.push((date, count, label));
     }
     if contributions.is_empty() {
         error!("No contributions found for user {}", username);
