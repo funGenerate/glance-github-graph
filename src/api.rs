@@ -35,17 +35,17 @@ fn prepare_graph_template_data<'a>(
     let max_rows = 7;
     let color_shades: Vec<String> = match params.get("palette").map(|p| p.as_str()) {
         // GitHub's native dark-mode contribution palette
-        Some("github-dark") => ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"]
+        Some("github-dark") => ["#161b22", "#0e4429", "#006d32", "#26a641", "var(--gh-l4)"]
             .iter()
             .map(|s| s.to_string())
             .collect(),
         // Adapt to the Glance theme (dark or light) via its CSS variables
         Some("auto") => vec![
             "var(--color-widget-background-highlight)".to_string(),
-            "color-mix(in srgb, #39d353 25%, var(--color-widget-background))".to_string(),
-            "color-mix(in srgb, #39d353 45%, var(--color-widget-background))".to_string(),
-            "color-mix(in srgb, #39d353 70%, var(--color-widget-background))".to_string(),
-            "#39d353".to_string(),
+            "color-mix(in srgb, var(--gh-l4) 25%, var(--color-widget-background))".to_string(),
+            "color-mix(in srgb, var(--gh-l4) 45%, var(--color-widget-background))".to_string(),
+            "color-mix(in srgb, var(--gh-l4) 70%, var(--color-widget-background))".to_string(),
+            "var(--gh-l4)".to_string(),
         ],
         _ => color::derive_color_shades_with_bg(&primary_color, &bg_color, transition_hue),
     };
