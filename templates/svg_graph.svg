@@ -1,6 +1,6 @@
 <svg style="margin:auto;max-width:100%;width:100%;height:auto;"  viewBox="0 0 {{ view_box_right }} {{ view_box_bottom }}" xmlns="http://www.w3.org/2000/svg">
-    {% set cell_size = 12 %}
-    {% set cell_gap = 2 %}
+    {% set cell_size = 11 %}
+    {% set cell_gap = 3 %}
     {% set max_rows = 7 %}
     {% if show_months %}
         {% for (col, month) in month_labels %}

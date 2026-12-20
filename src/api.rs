@@ -31,7 +31,7 @@ fn prepare_graph_template_data<'a>(
     let transition_hue = params.get("transition-hue").and_then(|v| v.parse::<bool>().ok()).unwrap_or(config.default_transition_hue);
     let font_size = params.get("font-size").cloned().unwrap_or_else(|| config.default_font_size.clone());
 
-    let max_count = stats.daily_contributions.iter().map(|(_, c, _)| *c).max().unwrap_or(0);
+    let max_count = stats.daily_contributions.iter().map(|(_, c, _, _)| *c).max().unwrap_or(0);
     let max_rows = 7;
     let color_shades: Vec<String> = match params.get("palette").map(|p| p.as_str()) {
         // GitHub's native dark-mode contribution palette
@@ -49,16 +49,13 @@ fn prepare_graph_template_data<'a>(
         ],
         _ => color::derive_color_shades_with_bg(&primary_color, &bg_color, transition_hue),
     };
-    let cells: Vec<GraphCell> = stats.daily_contributions.iter().enumerate().map(|(i, (date, count, label))| {
+    let cells: Vec<GraphCell> = stats.daily_contributions.iter().enumerate().map(|(i, (date, count, label, level))| {
         let col = i / max_rows;
         let row = i % max_rows;
-        let color = match *count {
-            c if c > 15 => color_shades[4].clone(),
-            c if c > 8 => color_shades[3].clone(),
-            c if c > 4 => color_shades[2].clone(),
-            c if c > 0 => color_shades[1].clone(),
-            _ => color_shades[0].clone(),
-        };
+        let color = color_shades
+            .get(*level as usize)
+            .cloned()
+            .unwrap_or_else(|| color_shades[0].clone());
         let hover_text = if !label.is_empty() { label.clone() } else { format!("{}: {} contributions", date, count) };
         GraphCell {
             date: date.clone(),
@@ -71,7 +68,7 @@ fn prepare_graph_template_data<'a>(
     }).collect();
     let mut month_labels = Vec::new();
     let mut last_month = String::new();
-    for (i, (date, _, _)) in stats.daily_contributions.iter().enumerate() {
+    for (i, (date, _, _, _)) in stats.daily_contributions.iter().enumerate() {
         if let Ok(ndate) = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d") {
             let month = ndate.format("%b").to_string();
             if month != last_month {
@@ -84,8 +81,8 @@ fn prepare_graph_template_data<'a>(
             }
         }
     }
-    let cell_size = 12usize;
-    let cell_gap = 2usize;
+    let cell_size = 11usize;
+    let cell_gap = 3usize;
     let n_cols = if stats.daily_contributions.is_empty() { 0 } else { cells.len().div_ceil(max_rows) };
     let label_offset = if show_weekdays { 30 } else { 5 };
     let view_box_right = label_offset + n_cols * (cell_size + cell_gap);

@@ -17,7 +17,7 @@ pub struct ContributionStats {
     pub longest_streak: u32,
     pub high_score: HighScore,
     pub quartiles: [u32; 5],
-    pub daily_contributions: Vec<(String, u32, String)>, // (date, count, label)
+    pub daily_contributions: Vec<(String, u32, String, u8)>, // (date, count, label, github level)
     pub yearly_contributions: String,
 }
 
@@ -28,20 +28,20 @@ pub struct HighScore {
 }
 
 /// Derive all summary statistics from a raw daily series.
-fn derive_stats(username: String, mut contributions: Vec<(String, u32, String)>, yearly_contributions: String) -> ContributionStats {
+fn derive_stats(username: String, mut contributions: Vec<(String, u32, String, u8)>, yearly_contributions: String) -> ContributionStats {
     // Sort by date string (alphabetically, which works for YYYY-MM-DD)
     contributions.sort_by(|a, b| a.0.cmp(&b.0));
 
     let mut high_score = 0;
     let mut high_score_date = String::new();
-    for (date, count, _) in &contributions {
+    for (date, count, _, _) in &contributions {
         if *count > high_score {
             high_score = *count;
             high_score_date = date.clone();
         }
     }
 
-    let counts: Vec<u32> = contributions.iter().map(|(_, c, _)| *c).collect();
+    let counts: Vec<u32> = contributions.iter().map(|(_, c, _, _)| *c).collect();
     // Calculate quartiles
     let mut sorted = counts.clone();
     sorted.sort();
@@ -129,7 +129,7 @@ pub async fn fetch_contribution_stats(username: &str, _github_url: Option<&str>)
     }
 
     let td_selector = Selector::parse("td.ContributionCalendar-day").unwrap();
-    let mut contributions: Vec<(String, u32, String)> = Vec::new();
+    let mut contributions: Vec<(String, u32, String, u8)> = Vec::new();
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     for td in document.select(&td_selector) {
         let date = td.value().attr("data-date").unwrap_or("").to_string();
@@ -143,7 +143,12 @@ pub async fn fetch_contribution_stats(username: &str, _github_url: Option<&str>)
             .and_then(|text| parse_contribution_count(text))
             .unwrap_or(0);
         let label = tooltip_text.cloned().unwrap_or_default();
-        contributions.push((date, count, label));
+        let level = td
+            .value()
+            .attr("data-level")
+            .and_then(|v| v.parse::<u8>().ok())
+            .unwrap_or(0);
+        contributions.push((date, count, label, level));
     }
     if contributions.is_empty() {
         error!("No contributions found for user {}", username);
@@ -157,7 +162,7 @@ pub fn aggregate_stats(usernames: &[String], stats_list: &[ContributionStats]) -
     use std::collections::BTreeMap;
     let mut merged: BTreeMap<String, (u32, Vec<String>)> = BTreeMap::new();
     for s in stats_list {
-        for (date, count, _label) in &s.daily_contributions {
+        for (date, count, _label, _level) in &s.daily_contributions {
             let entry = merged.entry(date.clone()).or_insert((0, Vec::new()));
             entry.0 += *count;
             if *count > 0 {
@@ -165,7 +170,31 @@ pub fn aggregate_stats(usernames: &[String], stats_list: &[ContributionStats]) -
             }
         }
     }
-    let contributions: Vec<(String, u32, String)> = merged
+    // 聚合序列没有 GitHub 的 level,按合并计数的四分位映射(模拟 GitHub 的分级方式)
+    let mut counts: Vec<u32> = merged.values().map(|(c, _)| *c).collect();
+    counts.sort_unstable();
+    let n = counts.len();
+    let quartiles = [
+        *counts.first().unwrap_or(&0),
+        *counts.get(n / 4).unwrap_or(&0),
+        *counts.get(n / 2).unwrap_or(&0),
+        *counts.get(3 * n / 4).unwrap_or(&0),
+        *counts.last().unwrap_or(&0),
+    ];
+    let level_of = |count: u32| -> u8 {
+        if count == 0 {
+            0
+        } else if count <= quartiles[1] {
+            1
+        } else if count <= quartiles[2] {
+            2
+        } else if count <= quartiles[3] {
+            3
+        } else {
+            4
+        }
+    };
+    let contributions: Vec<(String, u32, String, u8)> = merged
         .into_iter()
         .map(|(date, (count, parts))| {
             let label = if parts.is_empty() {
@@ -173,7 +202,7 @@ pub fn aggregate_stats(usernames: &[String], stats_list: &[ContributionStats]) -
             } else {
                 format!("{} contributions on {} ({})", count, date, parts.join(" + "))
             };
-            (date, count, label)
+            (date, count, label, level_of(count))
         })
         .collect();
     let yearly: u32 = stats_list
