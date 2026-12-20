@@ -1,22 +1,3 @@
-{%- let view_box_right -%}
-{%- let label_offset -%}
-{%- if show_weekdays -%}
-    {%- let view_box_right = 775 -%}
-    {%- let label_offset = 30 -%}
-{%- else -%}
-    {% let view_box_right = 750 -%}
-    {% let label_offset = 5 -%}
-{%- endif -%}
-
-{%- let view_box_bottom -%}
-{%- let top_offset -%}
-{%- if show_months -%}
-    {%- let view_box_bottom = 120 -%}
-    {%- let top_offset = 20 -%}
-{%- else -%}
-    {% let view_box_bottom = 105 -%}
-    {% let top_offset = 5 -%}
-{%- endif -%}
 <svg style="margin:auto;max-width:100%;width:100%;height:auto;"  viewBox="0 0 {{ view_box_right }} {{ view_box_bottom }}" xmlns="http://www.w3.org/2000/svg">
     {% set cell_size = 12 %}
     {% set cell_gap = 2 %}
@@ -36,4 +17,4 @@
             <title>{{ cell.hover_text }}</title>
         </rect>
     {% endfor %}
-</svg> 
+</svg>

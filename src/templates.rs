@@ -32,6 +32,10 @@ pub struct ContributionSvgGraphTemplate<'a> {
     pub month_labels: Vec<(usize, String)>,
     pub weekday_labels: Vec<(usize, &'static str)>,
     pub cell_radius: u32,
+    pub view_box_right: usize,
+    pub view_box_bottom: usize,
+    pub label_offset: usize,
+    pub top_offset: usize,
 }
 
 pub struct GraphView {
@@ -45,5 +49,6 @@ pub struct GraphView {
 #[template(path = "graph.html")]
 pub struct ContributionGraphHtmlTemplate {
     pub views: Vec<GraphView>,
+    pub show_select: bool,
 }
 

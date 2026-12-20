@@ -75,11 +75,22 @@ fn prepare_graph_template_data<'a>(
         if let Ok(ndate) = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d") {
             let month = ndate.format("%b").to_string();
             if month != last_month {
-                month_labels.push((i / max_rows, month.clone()));
+                let col = i / max_rows;
+                // 月份标签至少间隔 3 列,避免相邻月份文字重叠
+                if month_labels.last().map(|(c, _): &(usize, String)| col >= c + 3).unwrap_or(true) {
+                    month_labels.push((col, month.clone()));
+                }
                 last_month = month;
             }
         }
     }
+    let cell_size = 12usize;
+    let cell_gap = 2usize;
+    let n_cols = if stats.daily_contributions.is_empty() { 0 } else { cells.len().div_ceil(max_rows) };
+    let label_offset = if show_weekdays { 30 } else { 5 };
+    let view_box_right = label_offset + n_cols * (cell_size + cell_gap);
+    let top_offset = if show_months { 20 } else { 5 };
+    let view_box_bottom = top_offset + max_rows * (cell_size + cell_gap) + 5;
     ContributionSvgGraphTemplate{
         stats,
         max_count,
@@ -93,6 +104,10 @@ fn prepare_graph_template_data<'a>(
         svg_height,
         cell_radius: config.cell_radius,
         font_size,
+        view_box_right,
+        view_box_bottom,
+        label_offset,
+        top_offset,
     }
 }
 
@@ -327,7 +342,8 @@ async fn graph_html_handler(path: web::Path<String>, req: HttpRequest) -> impl R
         });
     }
 
-    let template = ContributionGraphHtmlTemplate { views };
+    let show_select = views.len() > 1;
+    let template = ContributionGraphHtmlTemplate { views, show_select };
     let mut builder = HttpResponse::Ok();
     add_widget_headers("GitHub Contributions", params.get("title-url"), &mut builder);
     match template.render() {

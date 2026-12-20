@@ -1,12 +1,15 @@
-<div class="ggh-root" style="position:relative;">
-    {%- if views.len() > 1 %}
-    <select data-ggh-select style="position:absolute;top:0;right:0;z-index:1;background:var(--color-widget-background-highlight);color:inherit;border:1px solid var(--color-separator);border-radius:var(--border-radius);padding:0.2rem 0.6rem;font-size:1.2rem;">
-        {%- for view in views %}
-        <option value="{{ view.key }}">{{ view.label }}</option>
-        {%- endfor %}
-    </select>
-    {%- endif %}
-    <div style="overflow-x:auto;scrollbar-width: thin;padding-bottom:1rem;{% if views.len() > 1 %}padding-top:1.8rem;{% endif %}">
+<div class="ggh-root">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:0.6rem;">
+        <span aria-hidden="true" style="display:block;width:1.8rem;height:1.8rem;flex-shrink:0;background-color:var(--color-text-base);mask:url(/assets/github.svg) no-repeat left center / contain;-webkit-mask:url(/assets/github.svg) no-repeat left center / contain;"></span>
+        {%- if show_select %}
+        <select data-ggh-select style="background:var(--color-widget-background-highlight);color:inherit;border:1px solid var(--color-separator);border-radius:var(--border-radius);padding:0.2rem 0.6rem;font-size:1.2rem;">
+            {%- for view in views %}
+            <option value="{{ view.key }}">{{ view.label }}</option>
+            {%- endfor %}
+        </select>
+        {%- endif %}
+    </div>
+    <div style="overflow-x:auto;scrollbar-width: thin;padding-bottom:1rem;">
         {%- for view in views %}
         <div data-ggh-view="{{ view.key }}"{% if view.hidden %} hidden{% endif %}>
             {{ view.svg|safe }}
