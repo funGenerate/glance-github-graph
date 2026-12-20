@@ -123,7 +123,8 @@ pub async fn fetch_contribution_stats(username: &str, _github_url: Option<&str>)
         if let Some(h2) = document.select(&h2_selector).next() {
             let text = h2.text().collect::<String>().trim().to_string();
             if let Some(num) = text.split_whitespace().next() {
-                yearly_contributions = num.to_string();
+                // 去掉千分位逗号(如 "1,234"),便于数值解析与聚合
+                yearly_contributions = num.chars().filter(|c| c.is_ascii_digit()).collect();
             }
         }
     }
