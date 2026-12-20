@@ -90,7 +90,7 @@ fn prepare_graph_template_data<'a>(
     let label_offset = if show_weekdays { 30 } else { 5 };
     let view_box_right = label_offset + n_cols * (cell_size + cell_gap);
     let top_offset = if show_months { 20 } else { 5 };
-    let view_box_bottom = top_offset + max_rows * (cell_size + cell_gap) + 5;
+    let view_box_bottom = top_offset + max_rows * (cell_size + cell_gap) + 20;
     ContributionSvgGraphTemplate{
         stats,
         max_count,
@@ -325,20 +325,21 @@ async fn graph_html_handler(path: web::Path<String>, req: HttpRequest) -> impl R
     let mut views: Vec<GraphView> = Vec::new();
     if usernames.len() > 1 {
         let aggregate = crate::aggregate_stats(&usernames, &stats_list);
-        let svg = prepare_graph_template_data(&aggregate, &params, &config)
-            .render()
-            .unwrap_or_default();
-        views.push(GraphView { key: "all".to_string(), label: "All".to_string(), svg, hidden: false });
+        let tpl = prepare_graph_template_data(&aggregate, &params, &config);
+        let yearly = tpl.stats.yearly_contributions.clone();
+        let svg = tpl.render().unwrap_or_default();
+        views.push(GraphView { key: "all".to_string(), label: "All".to_string(), svg, hidden: false, yearly });
     }
     for (i, stats) in stats_list.iter().enumerate() {
-        let svg = prepare_graph_template_data(stats, &params, &config)
-            .render()
-            .unwrap_or_default();
+        let tpl = prepare_graph_template_data(stats, &params, &config);
+        let yearly = tpl.stats.yearly_contributions.clone();
+        let svg = tpl.render().unwrap_or_default();
         views.push(GraphView {
             key: usernames[i].clone(),
             label: usernames[i].clone(),
             svg,
             hidden: !views.is_empty(),
+            yearly,
         });
     }
 

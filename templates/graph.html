@@ -12,6 +12,7 @@
     <div style="overflow-x:auto;scrollbar-width: thin;padding-bottom:1rem;">
         {%- for view in views %}
         <div data-ggh-view="{{ view.key }}"{% if view.hidden %} hidden{% endif %}>
+            <div class="size-h5 color-base" style="margin-bottom:0.3rem;">{{ view.yearly }} contributions in the last year</div>
             {{ view.svg|safe }}
         </div>
         {%- endfor %}

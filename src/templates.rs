@@ -43,6 +43,7 @@ pub struct GraphView {
     pub label: String,
     pub svg: String,
     pub hidden: bool,
+    pub yearly: String,
 }
 
 #[derive(Template)]

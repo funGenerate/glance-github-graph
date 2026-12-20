@@ -17,4 +17,9 @@
             <title>{{ cell.hover_text }}</title>
         </rect>
     {% endfor %}
+    <text x="{{ view_box_right - 138 }}" y="{{ view_box_bottom - 8 }}" font-size="{{ font_size }}" fill="var(--color-text-base)">Less</text>
+    {% for shade in color_shades %}
+        <rect x="{{ view_box_right - 105 + loop.index0 * 13 }}" y="{{ view_box_bottom - 18 }}" width="10" height="10" fill="{{ shade }}" rx="2" ry="2"></rect>
+    {% endfor %}
+    <text x="{{ view_box_right - 35 }}" y="{{ view_box_bottom - 8 }}" font-size="{{ font_size }}" fill="var(--color-text-base)">More</text>
 </svg>
