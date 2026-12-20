@@ -310,8 +310,8 @@ async fn graph_html_handler(path: web::Path<String>, req: HttpRequest) -> impl R
         }
     }
 
-    // 只保留最近 N 周(默认 26 周 ≈ 半年,单元格随之放大);weeks=0 显示整年
-    let weeks = params.get("weeks").and_then(|v| v.parse::<usize>().ok()).unwrap_or(26);
+    // weeks 参数:只保留最近 N 周;默认 0 = 显示整年
+    let weeks = params.get("weeks").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
     if weeks > 0 {
         let keep = weeks * 7;
         for s in &mut stats_list {
