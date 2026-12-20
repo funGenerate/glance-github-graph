@@ -1,10 +1,20 @@
 <div class="ggh-root">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:0.6rem;">
         <span aria-hidden="true" style="display:block;width:2.6rem;height:2.6rem;flex-shrink:0;background-color:var(--color-text-base);mask:url(/assets/github.svg) no-repeat left center / contain;-webkit-mask:url(/assets/github.svg) no-repeat left center / contain;"></span>
+        <span style="display:flex;align-items:center;gap:1.2rem;flex:1;justify-content:flex-end;min-width:0;">
+            <span class="size-h5 color-base" data-ggh-total style="white-space:nowrap;">{{ total }} contributions</span>
+            <svg style="height:12px;overflow:visible;flex-shrink:0;" viewBox="0 0 122 12" aria-hidden="true">
+                <text x="0" y="10" font-size="10" fill="var(--color-text-base)">Less</text>
+                {%- for shade in legend_shades %}
+                <rect x="{{ 28 + loop.index0 * 14 }}" y="1" width="11" height="11" rx="2" fill="{{ shade }}"></rect>
+                {%- endfor %}
+                <text x="101" y="10" font-size="10" fill="var(--color-text-base)">More</text>
+            </svg>
+        </span>
         {%- if show_select %}
         <select data-ggh-select style="background:var(--color-widget-background-highlight);color:inherit;border:1px solid var(--color-separator);border-radius:var(--border-radius);padding:0.2rem 0.6rem;font-size:1.2rem;">
             {%- for view in views %}
-            <option value="{{ view.key }}">{{ view.label }}</option>
+            <option value="{{ view.key }}" data-total="{{ view.yearly }}">{{ view.label }}</option>
             {%- endfor %}
         </select>
         {%- endif %}

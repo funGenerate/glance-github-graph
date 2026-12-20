@@ -52,5 +52,7 @@ pub struct GraphView {
 pub struct ContributionGraphHtmlTemplate {
     pub views: Vec<GraphView>,
     pub show_select: bool,
+    pub total: String,
+    pub legend_shades: Vec<String>,
 }
 

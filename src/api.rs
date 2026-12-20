@@ -87,7 +87,7 @@ fn prepare_graph_template_data<'a>(
     let label_offset = if show_weekdays { 30 } else { 5 };
     let view_box_right = label_offset + n_cols * (cell_size + cell_gap);
     let top_offset = if show_months { 20 } else { 5 };
-    let view_box_bottom = top_offset + max_rows * (cell_size + cell_gap) + 20;
+    let view_box_bottom = top_offset + max_rows * (cell_size + cell_gap) + 5;
     let total_font_size = font_size
         .parse::<f32>()
         .map(|f| (f + 1.0).to_string())
@@ -325,9 +325,11 @@ async fn graph_html_handler(path: web::Path<String>, req: HttpRequest) -> impl R
     }
 
     let mut views: Vec<GraphView> = Vec::new();
+    let mut legend_shades: Vec<String> = Vec::new();
     if usernames.len() > 1 {
         let aggregate = crate::aggregate_stats(&usernames, &stats_list);
         let tpl = prepare_graph_template_data(&aggregate, &params, &config);
+        legend_shades = tpl.color_shades.clone();
         let yearly = tpl.stats.yearly_contributions.clone();
         let svg = tpl.render().unwrap_or_default();
         views.push(GraphView { key: "all".to_string(), label: "All".to_string(), svg, hidden: false, yearly });
@@ -346,7 +348,8 @@ async fn graph_html_handler(path: web::Path<String>, req: HttpRequest) -> impl R
     }
 
     let show_select = views.len() > 1;
-    let template = ContributionGraphHtmlTemplate { views, show_select };
+    let total = views.first().map(|v| v.yearly.clone()).unwrap_or_default();
+    let template = ContributionGraphHtmlTemplate { views, show_select, total, legend_shades };
     let mut builder = HttpResponse::Ok();
     add_widget_headers("GitHub Contributions", params.get("title-url"), &mut builder);
     match template.render() {
