@@ -88,6 +88,10 @@ fn prepare_graph_template_data<'a>(
     let view_box_right = label_offset + n_cols * (cell_size + cell_gap);
     let top_offset = if show_months { 20 } else { 5 };
     let view_box_bottom = top_offset + max_rows * (cell_size + cell_gap) + 20;
+    let total_font_size = font_size
+        .parse::<f32>()
+        .map(|f| (f + 1.0).to_string())
+        .unwrap_or_else(|_| font_size.clone());
     ContributionSvgGraphTemplate{
         stats,
         max_count,
@@ -105,6 +109,7 @@ fn prepare_graph_template_data<'a>(
         view_box_bottom,
         label_offset,
         top_offset,
+        total_font_size,
     }
 }
 

@@ -36,6 +36,7 @@ pub struct ContributionSvgGraphTemplate<'a> {
     pub view_box_bottom: usize,
     pub label_offset: usize,
     pub top_offset: usize,
+    pub total_font_size: String,
 }
 
 pub struct GraphView {
