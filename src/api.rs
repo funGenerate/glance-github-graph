@@ -8,7 +8,7 @@ use lazy_static::lazy_static;
 use serde::{Serialize, Deserialize};
 use askama::Template;
 use crate::color;
-use crate::templates::{ContributionStatsTemplate, ContributionSvgGraphTemplate, ContributionGraphHtmlTemplate, GraphCell};
+use crate::templates::{ContributionStatsTemplate, ContributionSvgGraphTemplate, ContributionGraphHtmlTemplate, GraphCell, GraphView};
 use log::{info, error};
 
 lazy_static! {
@@ -33,7 +33,22 @@ fn prepare_graph_template_data<'a>(
 
     let max_count = stats.daily_contributions.iter().map(|(_, c, _)| *c).max().unwrap_or(0);
     let max_rows = 7;
-    let color_shades = color::derive_color_shades_with_bg(&primary_color, &bg_color, transition_hue);
+    let color_shades: Vec<String> = match params.get("palette").map(|p| p.as_str()) {
+        // GitHub's native dark-mode contribution palette
+        Some("github-dark") => ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        // Adapt to the Glance theme (dark or light) via its CSS variables
+        Some("auto") => vec![
+            "var(--color-widget-background-highlight)".to_string(),
+            "color-mix(in srgb, #39d353 25%, var(--color-widget-background))".to_string(),
+            "color-mix(in srgb, #39d353 45%, var(--color-widget-background))".to_string(),
+            "color-mix(in srgb, #39d353 70%, var(--color-widget-background))".to_string(),
+            "#39d353".to_string(),
+        ],
+        _ => color::derive_color_shades_with_bg(&primary_color, &bg_color, transition_hue),
+    };
     let cells: Vec<GraphCell> = stats.daily_contributions.iter().enumerate().map(|(i, (date, count, label))| {
         let col = i / max_rows;
         let row = i % max_rows;
@@ -81,9 +96,13 @@ fn prepare_graph_template_data<'a>(
     }
 }
 
-fn add_widget_headers(username: &str, builder: &mut actix_web::HttpResponseBuilder) {
-    builder.insert_header(("Widget-Title", "GitHub Contributions"));
-    builder.insert_header(("Widget-Title-URL", format!("https://github.com/{}", username)));
+fn add_widget_headers(title: &str, title_url: Option<&String>, builder: &mut actix_web::HttpResponseBuilder) {
+    builder.insert_header(("Widget-Title", title));
+    if let Some(url) = title_url {
+        if !url.is_empty() {
+            builder.insert_header(("Widget-Title-URL", url.clone()));
+        }
+    }
     builder.insert_header(("Widget-Content-Type", "html"));
 }
 
@@ -117,7 +136,7 @@ pub async fn run_api_server() -> std::io::Result<()> {
             .route("/graph_svg/{username}", web::get().to(|path, req| svg_graph_handler(path, req)))
             .route("/graph/{username}", web::get().to(|path, req| graph_html_handler(path, req)))
     })
-    .bind(("0.0.0.0", 8080))?
+    .bind(std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string()))?
     .run()
     .await
 }
@@ -213,12 +232,12 @@ async fn stats_handler(path: web::Path<String>, req: HttpRequest) -> impl Respon
                 quartiles_string: stats.quartiles.iter().map(|q| q.to_string()).collect::<Vec<_>>().join(" "),
             };
             match template.render() {
-                Ok(body) => HttpResponse::Ok()
-                    .content_type("text/html")
-                    .insert_header(("Widget-Title", "GitHub Stats"))
-                    .insert_header(("Widget-Title-Url", format!("https://github.com/{}", username)))
-                    .insert_header(("Widget-Content-Type", "html"))
-                    .body(body),
+                Ok(body) => {
+                    let mut builder = HttpResponse::Ok();
+                    builder.content_type("text/html");
+                    add_widget_headers("GitHub Stats", params.get("title-url"), &mut builder);
+                    builder.body(body)
+                },
                 Err(e) => {
                     error!("Template error for user '{}': {}", username, e);
                     HttpResponse::InternalServerError().body(format!("Template error: {}", e))
@@ -241,7 +260,7 @@ async fn svg_graph_handler(path: web::Path<String>, req: HttpRequest) -> impl Re
         Ok(stats) => {
             let template = prepare_graph_template_data(&stats, &params, &config);
             let mut builder = HttpResponse::Ok();
-            add_widget_headers(&username, &mut builder);
+            add_widget_headers("GitHub Contributions", params.get("title-url"), &mut builder);
             match template.render() {
                 Ok(body) => builder
                     .content_type("image/svg+xml")
@@ -255,27 +274,54 @@ async fn svg_graph_handler(path: web::Path<String>, req: HttpRequest) -> impl Re
 }
 
 async fn graph_html_handler(path: web::Path<String>, req: HttpRequest) -> impl Responder {
-    let username = path.into_inner();
+    let raw = path.into_inner();
+    let usernames: Vec<String> = raw
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if usernames.is_empty() {
+        return HttpResponse::BadRequest().body("No username provided");
+    }
     let query = req.query_string();
     let params: HashMap<_, _> = url::form_urlencoded::parse(query.as_bytes()).into_owned().collect();
     let config = Config::from_env();
-    match get_stats(&username).await {
-        Ok(stats) => {
-            let svg = prepare_graph_template_data(&stats, &params, &config);
-            let quartiles = svg.stats.quartiles.iter().map(|q| q.to_string()).collect::<Vec<_>>().join(" ");
-            let template = ContributionGraphHtmlTemplate {
-                svg,
-                quartiles,
-            };
-            let mut builder = HttpResponse::Ok();
-            add_widget_headers(&username, &mut builder);
-            match template.render() {
-                Ok(body) => builder
-                    .content_type("text/html")
-                    .body(body),
-                Err(e) => HttpResponse::InternalServerError().body(format!("Template error: {}", e)),
-            }
-        },
-        Err(e) => HttpResponse::InternalServerError().body(e),
+
+    let mut stats_list = Vec::new();
+    for username in &usernames {
+        match get_stats(username).await {
+            Ok(stats) => stats_list.push(stats),
+            Err(e) => return HttpResponse::InternalServerError().body(e),
+        }
+    }
+
+    let mut views: Vec<GraphView> = Vec::new();
+    if usernames.len() > 1 {
+        let aggregate = crate::aggregate_stats(&usernames, &stats_list);
+        let svg = prepare_graph_template_data(&aggregate, &params, &config)
+            .render()
+            .unwrap_or_default();
+        views.push(GraphView { key: "all".to_string(), label: "All".to_string(), svg, hidden: false });
+    }
+    for (i, stats) in stats_list.iter().enumerate() {
+        let svg = prepare_graph_template_data(stats, &params, &config)
+            .render()
+            .unwrap_or_default();
+        views.push(GraphView {
+            key: usernames[i].clone(),
+            label: usernames[i].clone(),
+            svg,
+            hidden: !views.is_empty(),
+        });
+    }
+
+    let template = ContributionGraphHtmlTemplate { views };
+    let mut builder = HttpResponse::Ok();
+    add_widget_headers("GitHub Contributions", params.get("title-url"), &mut builder);
+    match template.render() {
+        Ok(body) => builder
+            .content_type("text/html")
+            .body(body),
+        Err(e) => HttpResponse::InternalServerError().body(format!("Template error: {}", e)),
     }
 } 

@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM rust:1.88-slim-bullseye AS builder
+FROM --platform=$TARGETPLATFORM rust:1.88-slim-bullseye AS builder
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y \
     upx build-essential musl-tools gcc-aarch64-linux-gnu &&\

@@ -34,10 +34,16 @@ pub struct ContributionSvgGraphTemplate<'a> {
     pub cell_radius: u32,
 }
 
+pub struct GraphView {
+    pub key: String,
+    pub label: String,
+    pub svg: String,
+    pub hidden: bool,
+}
+
 #[derive(Template)]
 #[template(path = "graph.html")]
-pub struct ContributionGraphHtmlTemplate<'a> {
-    pub svg: ContributionSvgGraphTemplate<'a>,
-    pub quartiles: String,
+pub struct ContributionGraphHtmlTemplate {
+    pub views: Vec<GraphView>,
 }
 

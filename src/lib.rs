@@ -27,6 +27,65 @@ pub struct HighScore {
     pub date: String,
 }
 
+/// Derive all summary statistics from a raw daily series.
+fn derive_stats(username: String, mut contributions: Vec<(String, u32, String)>, yearly_contributions: String) -> ContributionStats {
+    // Sort by date string (alphabetically, which works for YYYY-MM-DD)
+    contributions.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut high_score = 0;
+    let mut high_score_date = String::new();
+    for (date, count, _) in &contributions {
+        if *count > high_score {
+            high_score = *count;
+            high_score_date = date.clone();
+        }
+    }
+
+    let counts: Vec<u32> = contributions.iter().map(|(_, c, _)| *c).collect();
+    // Calculate quartiles
+    let mut sorted = counts.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let quartiles = [
+        *sorted.get(0).unwrap_or(&0),
+        *sorted.get(n / 4).unwrap_or(&0),
+        *sorted.get(n / 2).unwrap_or(&0),
+        *sorted.get(3 * n / 4).unwrap_or(&0),
+        *sorted.last().unwrap_or(&0),
+    ];
+    // Calculate streaks
+    let mut current_streak = 0;
+    let mut longest_streak = 0;
+    let mut streak = 0;
+    for &count in counts.iter().rev() {
+        if count > 0 {
+            streak += 1;
+            if streak > longest_streak {
+                longest_streak = streak;
+            }
+        } else {
+            if current_streak == 0 {
+                current_streak = streak;
+            }
+            streak = 0;
+        }
+    }
+    if current_streak == 0 {
+        current_streak = streak;
+    }
+    let today = *counts.last().unwrap_or(&0);
+    ContributionStats {
+        username,
+        today,
+        current_streak,
+        longest_streak,
+        high_score: HighScore { score: high_score, date: high_score_date },
+        quartiles,
+        daily_contributions: contributions,
+        yearly_contributions,
+    }
+}
+
 pub async fn fetch_contribution_stats(username: &str, _github_url: Option<&str>) -> Result<ContributionStats> {
     let url = format!("https://github.com/users/{}/contributions", username);
     info!("Fetching contributions for user '{}' from {}", username, url);
@@ -71,8 +130,6 @@ pub async fn fetch_contribution_stats(username: &str, _github_url: Option<&str>)
 
     let td_selector = Selector::parse("td.ContributionCalendar-day").unwrap();
     let mut contributions: Vec<(String, u32, String)> = Vec::new();
-    let mut high_score = 0;
-    let mut high_score_date = String::new();
     for td in document.select(&td_selector) {
         let date = td.value().attr("data-date").unwrap_or("").to_string();
         let id = td.value().attr("id").unwrap_or("");
@@ -81,10 +138,6 @@ pub async fn fetch_contribution_stats(username: &str, _github_url: Option<&str>)
             .and_then(|text| parse_contribution_count(text))
             .unwrap_or(0);
         let label = tooltip_text.cloned().unwrap_or_default();
-        if count > high_score {
-            high_score = count;
-            high_score_date = date.clone();
-        }
         if !date.is_empty() {
             contributions.push((date, count, label));
         }
@@ -93,51 +146,38 @@ pub async fn fetch_contribution_stats(username: &str, _github_url: Option<&str>)
         error!("No contributions found for user {}", username);
         return Err(anyhow!("No contributions found for user {}", username));
     }
-    // Sort by date string (alphabetically, which works for YYYY-MM-DD)
-    contributions.sort_by(|a, b| a.0.cmp(&b.0));
-    let counts: Vec<u32> = contributions.iter().map(|(_, c, _)| *c).collect();
-    // Calculate quartiles
-    let mut sorted = counts.clone();
-    sorted.sort();
-    let n = sorted.len();
-    let quartiles = [
-        *sorted.get(0).unwrap_or(&0),
-        *sorted.get(n / 4).unwrap_or(&0),
-        *sorted.get(n / 2).unwrap_or(&0),
-        *sorted.get(3 * n / 4).unwrap_or(&0),
-        *sorted.last().unwrap_or(&0),
-    ];
-    // Calculate streaks
-    let mut current_streak = 0;
-    let mut longest_streak = 0;
-    let mut streak = 0;
-    for &count in counts.iter().rev() {
-        if count > 0 {
-            streak += 1;
-            if streak > longest_streak {
-                longest_streak = streak;
+    Ok(derive_stats(username.to_string(), contributions, yearly_contributions))
+}
+
+/// Merge the daily series of several accounts into a single aggregated series.
+pub fn aggregate_stats(usernames: &[String], stats_list: &[ContributionStats]) -> ContributionStats {
+    use std::collections::BTreeMap;
+    let mut merged: BTreeMap<String, (u32, Vec<String>)> = BTreeMap::new();
+    for s in stats_list {
+        for (date, count, _label) in &s.daily_contributions {
+            let entry = merged.entry(date.clone()).or_insert((0, Vec::new()));
+            entry.0 += *count;
+            if *count > 0 {
+                entry.1.push(format!("{}: {}", s.username, count));
             }
-        } else {
-            if current_streak == 0 {
-                current_streak = streak;
-            }
-            streak = 0;
         }
     }
-    if current_streak == 0 {
-        current_streak = streak;
-    }
-    let today = *counts.last().unwrap_or(&0);
-    Ok(ContributionStats {
-        username: username.to_string(),
-        today,
-        current_streak,
-        longest_streak,
-        high_score: HighScore { score: high_score, date: high_score_date },
-        quartiles,
-        daily_contributions: contributions,
-        yearly_contributions,
-    })
+    let contributions: Vec<(String, u32, String)> = merged
+        .into_iter()
+        .map(|(date, (count, parts))| {
+            let label = if parts.is_empty() {
+                format!("No contributions on {}", date)
+            } else {
+                format!("{} contributions on {} ({})", count, date, parts.join(" + "))
+            };
+            (date, count, label)
+        })
+        .collect();
+    let yearly: u32 = stats_list
+        .iter()
+        .filter_map(|s| s.yearly_contributions.parse::<u32>().ok())
+        .sum();
+    derive_stats(usernames.join(", "), contributions, yearly.to_string())
 }
 
 fn parse_contribution_count(text: &str) -> Option<u32> {
